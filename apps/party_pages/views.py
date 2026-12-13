@@ -3,6 +3,7 @@ import logging
 import os
 import shutil
 import zipfile
+from functools import wraps
 from pathlib import Path
 
 from django.conf import settings
@@ -15,6 +16,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
 from django.utils.text import get_valid_filename
@@ -30,6 +32,18 @@ STATS_FIXTURE = Path(getattr(settings, 'STATS_FIXTURE', Path(settings.BASE_DIR) 
 PRODUCTION_HOSTS = {'actcanadian.com', 'www.actcanadian.com'}
 
 logger = logging.getLogger(__name__)
+
+
+def staff_required(view):
+    """Login is not enough for admin screens: require staff/superuser."""
+    @wraps(view)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path())
+        if not (request.user.is_staff or request.user.is_superuser):
+            return redirect('/dashboard')
+        return view(request, *args, **kwargs)
+    return _wrapped
 
 
 def _stat_image_locations(filename):
@@ -273,7 +287,7 @@ def _apply_candidate_form(riding, request):
     riding.save()
 
 
-@login_required
+@staff_required
 def admin_candidates(request):
     ridings = (Riding.objects
                .exclude(candidate_name__isnull=True)
@@ -291,7 +305,7 @@ def admin_candidates(request):
     return render(request, 'pages/admin_candidates.html', context)
 
 
-@login_required
+@staff_required
 def admin_candidate_create(request):
     if request.method == 'POST':
         riding = get_object_or_404(Riding, pk=request.POST.get('riding_id'))
@@ -300,7 +314,7 @@ def admin_candidate_create(request):
     return redirect('/admin-candidates')
 
 
-@login_required
+@staff_required
 def admin_candidate_update(request, riding_id):
     riding = get_object_or_404(Riding, pk=riding_id)
     if request.method == 'POST':
@@ -309,7 +323,7 @@ def admin_candidate_update(request, riding_id):
     return redirect('/admin-candidates')
 
 
-@login_required
+@staff_required
 def admin_candidate_status(request, riding_id):
     riding = get_object_or_404(Riding, pk=riding_id)
     if request.method == 'POST':
@@ -320,7 +334,7 @@ def admin_candidate_status(request, riding_id):
     return redirect('/admin-candidates')
 
 
-@login_required
+@staff_required
 def admin_candidate_delete(request, riding_id):
     riding = get_object_or_404(Riding, pk=riding_id)
     if request.method == 'POST':
@@ -410,7 +424,7 @@ def stats_slideshow(request):
     return render(request, 'pages/stats.html', {'stats': stats, 'waoh_anchors': waoh_anchors})
 
 
-@login_required
+@staff_required
 def stat_editor(request):
     stats = StatImage.objects.all()
     return render(request, 'pages/stateditor.html', {
@@ -422,7 +436,7 @@ def stat_editor(request):
     })
 
 
-@login_required
+@staff_required
 def stat_export(request):
     """Download stats.json plus every referenced image.
 
@@ -455,7 +469,7 @@ def stat_export(request):
     return response
 
 
-@login_required
+@staff_required
 def stat_create(request):
     if request.method == 'POST':
         filename = os.path.basename(request.POST.get('image_filename', '').strip())
@@ -479,7 +493,7 @@ def stat_create(request):
     return redirect('/stateditor')
 
 
-@login_required
+@staff_required
 def stat_move(request, stat_id, direction):
     """Move a stat up/down the shared display order used by /stats."""
     if request.method != 'POST' or direction not in ('up', 'down'):
@@ -499,7 +513,7 @@ def stat_move(request, stat_id, direction):
     return redirect('/stateditor')
 
 
-@login_required
+@staff_required
 def stat_update(request, stat_id):
     stat = get_object_or_404(StatImage, pk=stat_id)
     if request.method == 'POST':
@@ -527,7 +541,7 @@ def stat_update(request, stat_id):
     return redirect('/stateditor')
 
 
-@login_required
+@staff_required
 def stat_delete(request, stat_id):
     stat = get_object_or_404(StatImage, pk=stat_id)
     if request.method == 'POST':
