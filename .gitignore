@@ -38,3 +38,11 @@ venv/
 # Local dev artifacts
 .hub-dev.log
 .hub-pid
+
+# Hub standards: internal docs are local-only (not tracked/deployed)
+/*.md
+!/README.md
+!/LICENSE.md
+/.ai-template-state.json
+/.ai/**/*.md
+/docs/**/*.md
